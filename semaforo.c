@@ -162,3 +162,160 @@ static struct estado_publico copiar_estado(void)
 	return estado;
 }
 
+/* Produz a resposta textual de /dev a partir da cópia do estado. */
+static int dev_show(struct seq_file *m, void *v)
+{
+	struct estado_publico d = copiar_estado();
+
+	seq_printf(m, "Estado: %s | Ciclo: %s | Mudancas: %llu\n",
+		   nome_estado(d.cor), d.ativo ? "ATIVO" : "PAUSADO", d.mudancas);
+	return 0;
+}
+
+/* Inicializa a sessão de leitura e contabiliza somente aberturas bem-sucedidas. */
+static int dev_open(struct inode *inode, struct file *file)
+{
+	unsigned long flags;
+	int ret = single_open(file, dev_show, NULL);
+
+	if (!ret) {
+		/* Leituras simultâneas de um descritor duplicado compartilham a posição. */
+		file->f_mode |= FMODE_ATOMIC_POS;
+		spin_lock_irqsave(&hw.lock, flags);
+		hw.dados.aberturas++;
+		spin_unlock_irqrestore(&hw.lock, flags);
+	}
+	return ret;
+}
+
+/* Contabiliza a liberação final da sessão e libera os recursos de single_open. */
+static int dev_release(struct inode *inode, struct file *file)
+{
+	unsigned long flags;
+
+	spin_lock_irqsave(&hw.lock, flags);
+	hw.dados.fechamentos++;
+	spin_unlock_irqrestore(&hw.lock, flags);
+	return single_release(inode, file);
+}
+
+/* seq_read permite leituras parciais; só conta chamadas que retornam dados. */
+static ssize_t dev_read(struct file *file, char __user *buf, size_t len, loff_t *pos)
+{
+	unsigned long flags;
+	ssize_t ret = seq_read(file, buf, len, pos);
+
+	if (ret > 0) {
+		spin_lock_irqsave(&hw.lock, flags);
+		hw.dados.leituras++;
+		spin_unlock_irqrestore(&hw.lock, flags);
+	}
+	return ret;
+}
+
+/* Copia uma entrada do usuário para um buffer do kernel.
+ * Rejeita tamanho inválido e nulos embutidos antes de terminar a string.
+ */
+static int copiar_texto(char *dest, size_t capacidade, const char __user *src, size_t n)
+{
+	if (!n || n >= capacidade)
+		return -EINVAL;
+	if (copy_from_user(dest, src, n))
+		return -EFAULT;
+	if (memchr(dest, '\0', n))
+		return -EINVAL;
+	dest[n] = '\0';
+	return 0;
+}
+
+/* Interpreta os comandos textuais recebidos em /dev. */
+static ssize_t dev_write(struct file *file, const char __user *buf, size_t len, loff_t *pos)
+{
+	char texto[32], *cmd;
+	enum cmd_ciclo controle;
+	unsigned long flags;
+	int ret = copiar_texto(texto, sizeof(texto), buf, len);
+
+	if (ret)
+		return ret;
+	/* Remove espaços das extremidades e aceita comandos sem distinguir maiúsculas. */
+	cmd = strim(texto);
+	if (!strcasecmp(cmd, "INICIAR"))
+		controle = CICLO_INICIAR;
+	else if (!strcasecmp(cmd, "PAUSAR"))
+		controle = CICLO_PAUSAR;
+	else if (!strcasecmp(cmd, "REINICIAR"))
+		controle = CICLO_REINICIAR;
+	else
+		return -EINVAL;
+
+	spin_lock_irqsave(&hw.lock, flags);
+	aplicar_controle_locked(controle);
+	hw.dados.escritas++;
+	spin_unlock_irqrestore(&hw.lock, flags);
+	return len;
+}
+
+/* Processa os comandos binários definidos no cabeçalho compartilhado. */
+static long dev_ioctl(struct file *file, unsigned int cmd, unsigned long arg)
+{
+	void __user *p = (void __user *)arg;
+	struct semaforo_tempos tempos;
+	unsigned long flags;
+	u64 mudancas;
+	s32 valor;
+
+	spin_lock_irqsave(&hw.lock, flags);
+	/* Conta todas as tentativas, inclusive comandos rejeitados. */
+	hw.dados.ioctls++;
+	spin_unlock_irqrestore(&hw.lock, flags);
+
+	switch (cmd) {
+	/* Alterações exigem descritor com permissão de escrita. */
+	case IOCTL_SET_TEMPOS:
+		if (!(file->f_mode & FMODE_WRITE))
+			return -EBADF;
+		if (copy_from_user(&tempos, p, sizeof(tempos)))
+			return -EFAULT;
+		return configurar_tempos(&tempos);
+	/* Recebe e valida o identificador da operação antes de controlar o ciclo. */
+	case IOCTL_CTRL_CICLO:
+		if (!(file->f_mode & FMODE_WRITE))
+			return -EBADF;
+		if (get_user(valor, (s32 __user *)p))
+			return -EFAULT;
+		if (valor < CICLO_PAUSAR || valor > CICLO_REINICIAR)
+			return -EINVAL;
+		spin_lock_irqsave(&hw.lock, flags);
+		aplicar_controle_locked(valor);
+		spin_unlock_irqrestore(&hw.lock, flags);
+		return 0;
+	/* Consultas copiam os dados para o usuário fora da região crítica. */
+	case IOCTL_GET_ESTADO:
+		valor = copiar_estado().cor;
+		return put_user(valor, (s32 __user *)p);
+	case IOCTL_GET_MUDANCAS:
+		mudancas = copiar_estado().mudancas;
+		return copy_to_user(p, &mudancas, sizeof(mudancas)) ? -EFAULT : 0;
+	default:
+		return -ENOTTY;
+	}
+}
+
+/* Associa as chamadas de arquivo aos métodos do driver. */
+static const struct file_operations fops = {
+	/* Impede a remoção normal do módulo enquanto houver referências abertas. */
+	.owner = THIS_MODULE,
+	.open = dev_open,
+	.release = dev_release,
+	.read = dev_read,
+	.write = dev_write,
+	/* Permite voltar ao início do arquivo para consultar novamente o estado. */
+	.llseek = seq_lseek,
+	.unlocked_ioctl = dev_ioctl,
+#ifdef CONFIG_COMPAT
+	/* Adapta os ponteiros ioctl de aplicações compatíveis de 32 bits. */
+	.compat_ioctl = compat_ptr_ioctl,
+#endif
+};
+
