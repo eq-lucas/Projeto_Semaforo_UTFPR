@@ -59,11 +59,11 @@ static struct proc_dir_entry *proc_entry;
 static const char *nome_estado(enum estado_semaforo cor)
 {
 	switch (cor) {
-	case SINAL_VERDE: 
+	case SINAL_VERDE:
 		return "VERDE";
-	case SINAL_AMARELO: 
+	case SINAL_AMARELO:
 		return "AMARELO";
-	default: 
+	default:
 		return "VERMELHO";
 	}
 }
@@ -77,14 +77,14 @@ static void agendar_cor(struct hardware_semaforo *dev)
 	unsigned int ms;
 
 	switch (dev->dados.cor) {
-	case SINAL_VERDE: 
-		ms = t->verde_ms; 
+	case SINAL_VERDE:
+		ms = t->verde_ms;
 		break;
-	case SINAL_AMARELO: 
-		ms = t->amarelo_ms; 
+	case SINAL_AMARELO:
+		ms = t->amarelo_ms;
 		break;
-	default: 
-		ms = t->vermelho_ms; 
+	default:
+		ms = t->vermelho_ms;
 		break;
 	}
 
@@ -104,14 +104,14 @@ static void semaforo_timer_callback(struct timer_list *timer)
 	/* Verifica o prazo vigente para impedir que uma expiração antiga antecipe a transição. */
 	if (dev->dados.ativo && time_after_eq(jiffies, dev->prazo)) {
 		switch (dev->dados.cor) {
-		case SINAL_VERMELHO: 
-			dev->dados.cor = SINAL_VERDE; 
+		case SINAL_VERMELHO:
+			dev->dados.cor = SINAL_VERDE;
 			break;
-		case SINAL_VERDE: 
-			dev->dados.cor = SINAL_AMARELO; 
+		case SINAL_VERDE:
+			dev->dados.cor = SINAL_AMARELO;
 			break;
-		case SINAL_AMARELO: 
-			dev->dados.cor = SINAL_VERMELHO; 
+		case SINAL_AMARELO:
+			dev->dados.cor = SINAL_VERMELHO;
 			break;
 		}
 		dev->dados.mudancas++;
@@ -270,14 +270,11 @@ static ssize_t dev_write(struct file *file, const char __user *buf, size_t len, 
 	cmd = strim(texto);
 	if (!strcasecmp(cmd, "INICIAR")) {
 		controle = CICLO_INICIAR;
-	}
-	else if (!strcasecmp(cmd, "PAUSAR")) {
+	} else if (!strcasecmp(cmd, "PAUSAR")) {
 		controle = CICLO_PAUSAR;
-	}
-	else if (!strcasecmp(cmd, "REINICIAR")) {
+	} else if (!strcasecmp(cmd, "REINICIAR")) {
 		controle = CICLO_REINICIAR;
-	}
-	else {
+	} else {
 		return -EINVAL;
 	}
 
@@ -413,7 +410,7 @@ static ssize_t proc_write(struct file *file, const char __user *buf, size_t len,
 		if (i == ARRAY_SIZE(valores) || !isdigit(*palavra) ||
 		    kstrtou32(palavra, 10, &valores[i])) {
 			return -EINVAL;
-			}
+		}
 
 		i++;
 	}
@@ -473,7 +470,7 @@ static int __init semaforo_init(void)
 	}
 
 /* A assinatura de class_create depende da versão do kernel. */
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 4, 0) 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 4, 0)
 	semaforo_class = class_create(CLASS_NAME);
 #else
 	semaforo_class = class_create(THIS_MODULE, CLASS_NAME);
@@ -514,7 +511,7 @@ static int __init semaforo_init(void)
 		ret = PTR_ERR(dispositivo);
 		goto remover_cdev;
 	}
-	
+
 	pr_info("semaforo: dispositivo pronto em /dev/%s\n", DEVICE_NAME);
 	return 0;
 
