@@ -6,30 +6,48 @@ UTFPR – Campo Mourão | BCC5002 – Sistemas Operacionais
 - Raul Baggio da Costa – RA a2707365
 - Luis Henrique Farias dos Santos – RA a2722771
 
+Módulo carregável do núcleo Linux que simula um semáforo de trânsito por meio de um dispositivo de caracteres. A aplicação cliente permite consultar o estado, configurar as durações e controlar o ciclo.
+
 ## Arquivos
 
-- `semaforo.c`: módulo do kernel e driver de caracteres.
-- `semaforo.h`: estados, durações e quatro comandos ioctl compartilhados.
+- `semaforo.c`: implementação do módulo e do driver de caracteres.
+- `semaforo.h`: estados, durações e comandos ioctl compartilhados.
 - `app.c`: aplicação cliente em C, com menu e comandos diretos.
 - `Makefile`: compilação do módulo e da aplicação.
+- `relatorio/`: relatório técnico em PDF, código-fonte LaTeX e figuras.
 
-## Compilação e execução manual
+## Compilação e carregamento
 
-Utilize uma VM Linux Mint com GCC, make e os cabeçalhos correspondentes ao kernel em execução. Não é necessário recompilar o kernel. Recomenda-se um snapshot antes dos testes do módulo.
+São necessários GCC, GNU Make e os cabeçalhos correspondentes ao núcleo Linux em execução. O projeto foi validado em uma máquina virtual com Linux Mint 22.1 e kernel 6.8.0-51-generic. Recomenda-se utilizar uma máquina virtual para executar o módulo.
 
-Na pasta extraída do projeto:
+Caso faltem dependências, no Linux Mint ou Ubuntu:
+
+```bash
+sudo apt install build-essential linux-headers-$(uname -r)
+```
+
+No diretório raiz do projeto, execute:
 
 ```bash
 uname -r
+make clean
 make
 sudo insmod ./semaforo.ko
 lsmod | grep '^semaforo '
 ls -l /dev/semaforo_virtual /proc/semaforo_virtual
-cat /proc/semaforo_virtual
+```
+
+O Makefile utiliza `/lib/modules/$(uname -r)/build` por padrão. Não é necessário recompilar o núcleo. O comando `make app` compila somente a aplicação cliente.
+
+## Utilização
+
+Para acessar o menu interativo:
+
+```bash
 sudo ./app
 ```
 
-Use `0` para sair do menu. Com o módulo ainda carregado, é possível executar os comandos abaixo individualmente:
+Selecione `0` para sair. Com o módulo carregado, também é possível executar os comandos individualmente:
 
 ```bash
 sudo ./app ler
@@ -40,31 +58,44 @@ sudo ./app pausar
 sudo ./app mudancas
 sudo ./app iniciar
 sudo ./app escrever PAUSAR
+```
+
+Para configurar e consultar o dispositivo pela interface `/proc`:
+
+```bash
 printf '1200 500 1500\n' | sudo tee /proc/semaforo_virtual
 cat /proc/semaforo_virtual
 ```
 
-Os tempos são informados em milissegundos, na ordem **verde, amarelo, vermelho**. A interface `/proc` aceita leitura por todos e escrita pelo proprietário (root). As permissões de `/dev` dependem das regras do sistema; utiliza-se `sudo` nos exemplos.
+As durações são informadas em milissegundos, na ordem **verde, amarelo, vermelho**. A entrada em `/proc` possui permissão 0644. As permissões do dispositivo em `/dev` dependem da configuração do sistema; os exemplos utilizam `sudo`.
 
-Após encerrar todos os clientes e concluir os testes:
+## Funcionamento
+
+- O módulo inicia em vermelho (5000 ms), com o ciclo ativo, seguindo para verde (5000 ms), amarelo (2000 ms) e novamente vermelho.
+- Cada duração deve estar entre 200 e 60000 ms, inclusive. Os valores são validados pelo driver e passam a valer no próximo agendamento da respectiva cor.
+- Pausar conserva a cor e o contador. Iniciar após uma pausa concede um período completo à cor atual; iniciar um ciclo já ativo mantém o prazo vigente. Reiniciar retorna ao vermelho ativo e zera o contador de transições.
+- `/dev/semaforo_virtual`: disponibiliza as operações `open`, `release`, `read` e `write`. A leitura informa o estado, a situação do ciclo e as transições. A escrita aceita `INICIAR`, `PAUSAR` e `REINICIAR`. O reposicionamento no início permite uma nova consulta pelo mesmo descritor.
+- `/proc/semaforo_virtual`: permite consultar a configuração e as estatísticas e configurar as três durações.
+- Os quatro comandos ioctl são `IOCTL_SET_TEMPOS`, `IOCTL_GET_ESTADO`, `IOCTL_CTRL_CICLO` e `IOCTL_GET_MUDANCAS`.
+- Um spinlock protege os dados compartilhados entre as operações das aplicações e o temporizador. O temporizador verifica o prazo vigente antes de realizar uma transição.
+- As estatísticas incluem aberturas e fechamentos de `/dev`, leituras com dados, escritas textuais aceitas, tentativas de ioctl, mudanças de estado e tempo desde a carga. O reinício zera somente o contador de mudanças.
+
+## Remoção e limpeza
+
+Após encerrar todos os clientes, execute:
 
 ```bash
 sudo rmmod semaforo
+lsmod | grep '^semaforo ' || echo "Modulo removido"
+test ! -e /dev/semaforo_virtual && echo "Interface /dev removida"
+test ! -e /proc/semaforo_virtual && echo "Interface /proc removida"
+test ! -e /sys/class/semaforo_class && echo "Classe removida"
 sudo dmesg | tail -n 20
 make clean
 ```
 
-Se faltarem ferramentas de compilação ou cabeçalhos, confirme o kernel ativo e instale os pacotes correspondentes somente se necessário. O Makefile usa `/lib/modules/$(uname -r)/build` por padrão. `make app` compila apenas o cliente.
+A remoção é recusada enquanto houver uma abertura do dispositivo. A rotina de finalização encerra o temporizador de forma sincronizada e libera os recursos registrados pelo módulo.
 
-## Comportamento do dispositivo
+## Relatório
 
-- O módulo inicia em vermelho, com o ciclo ativo: vermelho (5000 ms), verde (5000 ms), amarelo (2000 ms), repetindo a sequência.
-- O driver aceita três durações inteiras de 200 a 60000 ms. O cliente verifica o formato numérico e envia os valores ao driver, que valida o intervalo. Uma alteração passa a valer no próximo agendamento da cor correspondente.
-- Pausar conserva a cor e o contador. Iniciar após uma pausa concede um período completo à cor atual. Reiniciar volta ao vermelho ativo e zera o contador de transições automáticas.
-- `/dev/semaforo_virtual`: leitura de estado, ciclo e transições; escrita dos comandos `INICIAR`, `PAUSAR` e `REINICIAR`. O reposicionamento no início permite nova consulta pelo mesmo descritor.
-- `/proc/semaforo_virtual`: consulta de configuração e estatísticas; escrita de exatamente três durações.
-- `IOCTL_SET_TEMPOS`, `IOCTL_GET_ESTADO`, `IOCTL_CTRL_CICLO` e `IOCTL_GET_MUDANCAS` realizam os quatro controles binários.
-- Um spinlock protege os dados compartilhados pelo temporizador e pelas operações das aplicações. O callback verifica o prazo vigente antes de mudar a cor.
-- As estatísticas acumulam desde a carga: aberturas e fechamentos de `/dev`, leituras que retornam dados, escritas textuais aceitas e tentativas de ioctl. Somente o contador de mudanças é zerado no reinício. O tempo desde a carga não equivale ao tempo em que o ciclo permaneceu ativo.
-
-Os resultados e as capturas para o relatório devem ser obtidos em execução real na VM. O roteiro acima é uma referência básica de uso; a validação completa inclui concorrência com o ciclo ativo, entradas inválidas e remoção das interfaces.
+O [relatório técnico](relatorio/relatorio.pdf) apresenta a fundamentação, a implementação, os procedimentos e os resultados experimentais do projeto.

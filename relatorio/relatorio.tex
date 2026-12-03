@@ -30,14 +30,11 @@
 \newcommand*{\repositorio}{https://github.com/eq-lucas/Projeto_Semaforo_UTFPR}
 \newcommand{\codigo}[1]{\texttt{#1}}
 \newcommand{\fonteensaio}{\par\smallskip{\small Fonte: dados da execução experimental da equipe (1 dez. 2026).}\par}
-\newcommand{\printslot}[3]{%
+\newcommand{\printslot}[2]{%
 \begin{figure}[H]\centering
 \caption{#2}\label{fig:#1}
-\IfFileExists{figuras/#1.png}{%
 \includegraphics[width=.85\linewidth,keepaspectratio]{figuras/#1.png}\par
-{\small Fonte: captura da repetição experimental da equipe (2 dez. 2026).}}{%
-\fbox{\parbox[c][3.0cm][c]{.88\linewidth}{\centering\small Espaço reservado para a captura \texttt{#1.png}\\[4pt]#3\\[4pt]Captura ainda não fornecida.}}\par
-{\small Fonte: a inserir após a coleta da captura real.}}%
+{\small Fonte: captura da repetição experimental da equipe (2 dez. 2026).}
 \end{figure}}
 \begin{document}
 \frenchspacing
@@ -67,13 +64,13 @@ O núcleo de um sistema operacional administra recursos e oferece interfaces par
 Este trabalho apresenta um controlador de semáforo virtual implementado como módulo carregável do Linux. O semáforo mantém três estados e realiza transições periódicas no espaço do núcleo, independentemente de uma aplicação cliente. O objetivo é demonstrar a implementação de um driver, suas interfaces de controle e consulta, o uso de temporizadores e a proteção de dados compartilhados em condições de concorrência.
 
 \section{Descrição da atividade}
-O dispositivo implementa a proposta de semáforo virtual do enunciado (UTFPR, [s. d.]). A versão 3.0 do módulo inicia com o sinal vermelho e o ciclo ativo. A sequência é vermelho, verde, amarelo e novamente vermelho. As durações iniciais são, respectivamente, 5.000, 5.000 e 2.000 milissegundos (ms). Cada duração pode ser configurada entre 200 e 60.000 ms, inclusive. A pausa conserva a cor e o contador; a retomada concede um período completo à cor atual. O reinício retorna ao vermelho, ativa o ciclo e zera o contador de transições automáticas.
+O dispositivo implementa a proposta de semáforo virtual do enunciado (UTFPR, [s. d.]). A versão 3.0 do módulo inicia com o sinal vermelho e o ciclo ativo. A sequência é vermelho (0), verde (1), amarelo (2) e novamente vermelho. As durações iniciais dessas três cores são 5.000, 5.000 e 2.000 milissegundos (ms), respectivamente. Cada duração pode ser configurada entre 200 e 60.000 ms, inclusive. A pausa conserva a cor e o contador; a retomada concede um período completo à cor atual. O reinício retorna ao vermelho, ativa o ciclo e zera o contador de transições automáticas.
 
 A solução oferece um dispositivo de caracteres em \codigo{/dev/semaforo\_virtual}, uma entrada de configuração e consulta em \codigo{/proc/semaforo\_virtual} e uma aplicação em C. As operações de arquivo, quatro comandos \codigo{ioctl}, a sincronização, a validação de parâmetros, as estatísticas e o encerramento dos recursos compõem o escopo da implementação. Não há dependência de hardware físico de sinalização.
 
 \section{Métodos}
 \subsection{Materiais e ambiente experimental}
-A execução ocorreu em 1 de dezembro de 2026 em uma máquina virtual (VM) com Linux Mint, acessada por Secure Shell (SSH). O registro utiliza o fuso local da VM (UTC-05:00). Os arquivos foram transferidos por \codigo{scp}, extraídos e compilados dentro da máquina virtual. A Tabela~\ref{tab:amb} reúne os recursos e as ferramentas, incluindo o GNU Compiler Collection (GCC).
+As execuções ocorreram em 1 e 2 de dezembro de 2026 em máquina virtual (VM) com Linux Mint e acesso por Secure Shell (SSH). O registro de 2 de dezembro indica VirtualBox 7.2.12 no hospedeiro. Os horários seguem UTC-05:00. A Tabela~\ref{tab:amb} relaciona os materiais, incluindo a coleção de compiladores GNU (GCC).
 \begin{table}[H]\centering
 \caption{Ambiente experimental}\label{tab:amb}
 \begin{tabularx}{\linewidth}{@{}lX@{}}\toprule
@@ -89,12 +86,12 @@ Cabeçalhos & linux-headers-6.8.0-51-generic \\
 Módulo & semaforo, versão 3.0, licença GNU General Public License (GPL) \\
 \bottomrule\end{tabularx}\fonteensaio
 \end{table}
-A identificação utilizou \codigo{cat /etc/os-release}, \codigo{uname -r}, \codigo{uname -m}, \codigo{nproc}, \codigo{free -h}, \codigo{gcc -{}-version}, \codigo{make -{}-version} e \codigo{ls -ld /lib/modules/\$(uname -r)/build}, para localizar os cabeçalhos do núcleo ativo. A sessão foi registrada com \codigo{script -q -f \textasciitilde/resultados-semaforo.txt}. As tabelas deste relatório foram elaboradas a partir do registro da execução experimental, preservado pela equipe.
+A identificação utilizou \codigo{cat /etc/os-release}, \codigo{uname -r}, \codigo{uname -m}, \codigo{nproc}, \codigo{free -h}, \codigo{gcc -{}-version}, \codigo{make -{}-version} e \codigo{ls -ld /lib/modules/\$(uname -r)/build}, para localizar os cabeçalhos do núcleo ativo. As tabelas de resultados apresentam os dados de 1 de dezembro, salvo indicação em contrário.
 
 \subsection{Organização do código e interfaces}
-A implementação contém \codigo{semaforo.c}, que reúne o driver e a lógica do dispositivo; \codigo{semaforo.h}, que define estados, durações e comandos compartilhados; \codigo{app.c}, que implementa a aplicação cliente; e \codigo{Makefile}, que compila o cliente e o módulo mediante o sistema de compilação do kernel. O arquivo \codigo{README.md} descreve a utilização.
+A implementação contém \codigo{semaforo.c} (driver e lógica do dispositivo), \codigo{semaforo.h} (estados, durações e comandos compartilhados) e \codigo{app.c} (cliente em C). O \codigo{Makefile} compila o cliente com o compilador C e delega a geração de \codigo{semaforo.ko} ao sistema de compilação do núcleo (Kbuild). O \codigo{README.md} descreve a utilização.
 
-Na inicialização, \codigo{alloc\_chrdev\_region()} reserva um número de dispositivo e \codigo{class\_create()} cria a classe. Depois são inicializados o estado interno, a trava de espera ocupada (\textit{spinlock}) e o temporizador. Em seguida, \codigo{proc\_create()} registra a entrada em /proc, \codigo{cdev\_add()} registra o dispositivo de caracteres e \codigo{device\_create()} disponibiliza o dispositivo. As interfaces só são publicadas após a inicialização dos dados e do temporizador. O registro de operações em \codigo{struct file\_operations} associa as chamadas do espaço de usuário às funções do driver (LINUX KERNEL LABS, [s. d.]).
+A macro \codigo{module\_init} registra a rotina de carga. Nela, \codigo{alloc\_chrdev\_region()} reserva o número do dispositivo e \codigo{class\_create()} cria a classe. Após inicializar os dados, a trava de espera ocupada (\textit{spinlock}) e o temporizador, \codigo{proc\_create()} registra /proc, \codigo{cdev\_add()} registra o dispositivo de caracteres e \codigo{device\_create()} o disponibiliza. As interfaces tornam-se acessíveis após a inicialização dos dados. A estrutura \codigo{file\_operations} associa as chamadas do usuário às funções do driver (LINUX KERNEL LABS, [s. d.]).
 
 \begin{figure}[H]\centering
 \caption{Organização das interfaces e do estado compartilhado}\label{fig:arq}
@@ -110,6 +107,7 @@ $\updownarrow$\\[2pt]
 Temporizador do núcleo -- transições de estado}}
 \par\smallskip{\small Fonte: elaboração da equipe, com base em \codigo{semaforo.c}.}
 \end{figure}
+\Needspace{10\baselineskip}
 A Figura~\ref{fig:arq} sintetiza a separação entre a aplicação e o núcleo: ambas as interfaces consultam ou modificam o mesmo estado, também utilizado pelo temporizador. A Tabela~\ref{tab:ops} descreve as quatro operações obrigatórias.
 \begin{table}[H]\centering\caption{Operações do dispositivo de caracteres}\label{tab:ops}
 \begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}X@{}}\toprule
@@ -120,37 +118,37 @@ Operação & Implementação e finalidade \\ \midrule
 \codigo{write} & \codigo{dev\_write}: interpreta INICIAR, PAUSAR e REINICIAR e contabiliza comandos aceitos. \\
 \bottomrule\end{tabularx}\par\smallskip{\small Fonte: código-fonte da implementação.}
 \end{table}
-O reposicionamento por \codigo{seq\_lseek} permite consultar novamente o estado pelo mesmo descritor. O cliente realiza \codigo{lseek} antes da leitura e chama \codigo{close} ao finalizar; o núcleo invoca \codigo{release} quando libera a última referência à abertura. O arquivo em /proc, com permissão 0644, aceita consulta pública e configuração pelo proprietário. Seu conteúdo é produzido por \codigo{seq\_file}; a escrita exige exatamente três durações inteiras na ordem verde, amarelo e vermelho. O uso de /proc para consulta e configuração segue o mecanismo de registro de funções de leitura e escrita descrito por Salzman et al. (2026).
+O cliente utiliza \codigo{open}, \codigo{read}, \codigo{write}, \codigo{ioctl} e \codigo{close}. O menu mantém o descritor aberto; cada comando direto de operação abre e fecha o dispositivo. A leitura usa \codigo{lseek} e \codigo{seq\_lseek} permite nova consulta. O sinalizador \codigo{FMODE\_ATOMIC\_POS} permite serializar o acesso à posição compartilhada por descritores duplicados. O núcleo invoca \codigo{release} ao liberar a última referência à abertura. Em /proc, a permissão 0644 permite consulta pública e escrita pelo proprietário; \codigo{seq\_file} fornece os dados. A escrita exige exatamente três durações inteiras (verde, amarelo e vermelho). O registro das funções de /proc segue Salzman et al. (2026).
 
 \subsection{Controle, sincronização e validação}
 A interface \codigo{ioctl} permite transferir parâmetros estruturados e executar controles específicos além das operações textuais. O cabeçalho compartilhado define os códigos com as macros \codigo{\_IOW} (dados enviados ao driver) e \codigo{\_IOR} (dados devolvidos à aplicação), conforme a Tabela~\ref{tab:ioctl}.
 \begin{table}[H]\centering\caption{Comandos de controle implementados}\label{tab:ioctl}
 \begin{tabularx}{\linewidth}{@{}lX@{}}\toprule
 Comando & Dados e finalidade \\ \midrule
-\codigo{IOCTL\_SET\_TEMPOS} & Três inteiros de 32 bits: configura as durações. \\
-\codigo{IOCTL\_GET\_ESTADO} & Inteiro de 32 bits: retorna a cor atual. \\
-\codigo{IOCTL\_CTRL\_CICLO} & Inteiro de 32 bits: pausa (0), inicia (1) ou reinicia (2). \\
+\codigo{IOCTL\_SET\_TEMPOS} & Três inteiros sem sinal de 32 bits: configura as durações. \\
+\codigo{IOCTL\_GET\_ESTADO} & Inteiro com sinal de 32 bits: retorna a cor atual. \\
+\codigo{IOCTL\_CTRL\_CICLO} & Inteiro com sinal de 32 bits: pausa (0), inicia (1) ou reinicia (2). \\
 \codigo{IOCTL\_GET\_MUDANCAS} & Inteiro sem sinal de 64 bits: retorna as transições. \\
 \bottomrule\end{tabularx}\par\smallskip{\small Fonte: código-fonte da implementação.}
 \end{table}
-O temporizador é inicializado com \codigo{timer\_setup}. A função \codigo{agendar\_cor} calcula o prazo em \codigo{jiffies}, convertendo milissegundos por \codigo{msecs\_to\_jiffies}, e utiliza \codigo{mod\_timer} para agendar a próxima transição. A função de retorno (\textit{callback}) verifica se o ciclo está ativo e se o prazo atual foi atingido, troca a cor, incrementa o contador e agenda a próxima execução. Essa verificação evita que uma expiração anterior antecipe uma transição após o reinício. A alteração de duração não modifica o prazo já agendado; passa a valer no próximo agendamento da respectiva cor.
+\codigo{timer\_setup} inicializa o temporizador. A função \codigo{agendar\_cor} calcula o prazo em \codigo{jiffies} (contador de unidades de tempo do núcleo), converte milissegundos com \codigo{msecs\_to\_jiffies} e agenda a transição com \codigo{mod\_timer}. A função de retorno (\textit{callback}) verifica se o ciclo está ativo e o prazo foi atingido, troca a cor, incrementa o contador e agenda a próxima execução. A verificação evita transições antecipadas por expirações anteriores. Novas durações valem no próximo agendamento da respectiva cor; iniciar um ciclo ativo mantém o prazo vigente.
 
 Como aplicações e o temporizador compartilham dados, o acesso deve ser mutuamente exclusivo (MAZIERO, 2019; TANENBAUM; BOS, 2016).
 
-O código emprega \codigo{spin\_lock\_irqsave} e \codigo{spin\_unlock\_irqrestore}. O spinlock é adequado ao callback do temporizador, que não pode dormir. A configuração das três durações, as mudanças de cor e os contadores são protegidos pela mesma trava. A leitura utiliza uma cópia consistente da estrutura pública, sem copiar o temporizador ou a trava. Transferências entre espaços de endereçamento, por \codigo{copy\_from\_user}, \codigo{copy\_to\_user}, \codigo{get\_user} e \codigo{put\_user}, ocorrem fora da região crítica.
+A função \codigo{spin\_lock\_irqsave} desativa as interrupções locais e adquire a trava; \codigo{spin\_unlock\_irqrestore} libera a trava e restaura o estado anterior das interrupções. O spinlock é adequado ao temporizador, cuja função de retorno não pode dormir. A trava protege durações, cor e contadores; a leitura copia apenas a estrutura pública sob proteção. As transferências entre espaços de endereçamento, por \codigo{copy\_from\_user}, \codigo{copy\_to\_user}, \codigo{get\_user} e \codigo{put\_user}, ocorrem fora da região crítica.
 
-A validação centralizada rejeita durações fora do intervalo; a interpretação textual rejeita entradas vazias, excessivas, caracteres nulos indevidos e parâmetros incorretos. O driver retorna, entre outros, \codigo{EINVAL}, \codigo{EFAULT}, \codigo{EBADF} e \codigo{ENOTTY}, conforme a falha. Os comandos de alteração por \codigo{ioctl} exigem descritor aberto para escrita. A aplicação valida a representação numérica e verifica os retornos das operações, sem substituir a validação do driver.
+O driver rejeita durações fora dos limites e entradas textuais vazias, excessivas, com caracteres nulos indevidos ou parâmetros incorretos. O driver retorna \codigo{EINVAL} (argumento inválido), \codigo{EFAULT} (falha de acesso à memória do usuário), \codigo{EBADF} (descritor sem permissão de escrita para alteração por \codigo{ioctl}) ou \codigo{ENOTTY} (comando \codigo{ioctl} desconhecido), conforme a falha. A aplicação valida a representação numérica e verifica os retornos, sem substituir a validação do núcleo.
 
 As estatísticas incluem aberturas e fechamentos em /dev, leituras com dados, escritas textuais aceitas, tentativas de \codigo{ioctl} e transições automáticas. As consultas e escritas em /proc não incrementam os contadores de /dev. Somente o contador de transições é zerado no reinício; o tempo desde a carga mede a existência do módulo, não o tempo em que o ciclo esteve ativo.
 
 \subsection{Finalização e procedimento experimental}
-A rotina de saída remove o dispositivo de caracteres e a entrada em /proc, desativa o ciclo e sincroniza o encerramento do temporizador fora do spinlock, destrói a classe e libera a numeração reservada. No kernel utilizado, a função \codigo{timer\_shutdown\_sync} impede o reagendamento após a desativação definitiva. O campo \codigo{owner}, definido como \codigo{THIS\_MODULE} nas operações de arquivo, protege o módulo contra remoção enquanto o dispositivo permanece aberto. Os caminhos de falha na inicialização liberam os recursos previamente registrados.
+A rotina de saída, registrada por \codigo{module\_exit}, remove o dispositivo de caracteres e a entrada em /proc, desativa o ciclo e sincroniza o encerramento do temporizador fora do spinlock, destrói a classe e libera a numeração reservada. No kernel utilizado, a função \codigo{timer\_shutdown\_sync} impede o reagendamento após a desativação definitiva. O campo \codigo{owner}, definido como \codigo{THIS\_MODULE} nas operações de arquivo, protege o módulo contra remoção enquanto o dispositivo permanece aberto. Os caminhos de falha na inicialização liberam os recursos previamente registrados.
 
-O procedimento experimental compreendeu compilação, carga, inspeção das interfaces, uso da aplicação, configuração, observação do ciclo, pausa e retomada, entradas inválidas, concorrência com temporizador ativo e remoção. Os procedimentos e os resultados são apresentados na Seção 4. As capturas de tela documentam a repetição de parte dos testes em 2 de dezembro de 2026 e complementam o registro textual de 1 de dezembro de 2026; horários, cores e contadores variam entre execuções.
+O procedimento compreendeu compilação, carga, inspeção das interfaces, configuração e controle pela aplicação, observação do ciclo, entradas inválidas, acessos concorrentes, remoção com ciclo pausado e ativo e recarga. A Seção 4 apresenta os procedimentos e resultados. As capturas de 2 de dezembro de 2026 complementam os dados de 1 de dezembro; horários, cores e contadores variam entre execuções.
 
 \section{Resultados (solução)}
 \subsection{Compilação e carregamento}
-A compilação utilizou os cabeçalhos do núcleo ativo, sem recompilação do Linux. Foram executados os seguintes comandos:
+No diretório raiz do projeto, a compilação utilizou os cabeçalhos do núcleo ativo em \codigo{/lib/modules/\$(uname -r)/build}, sem recompilar o Linux:
 \begin{lstlisting}
 make clean
 make
@@ -160,7 +158,7 @@ modinfo ./semaforo.ko
 Foram gerados \codigo{app} (18 K) e \codigo{semaforo.ko} (382 K), conforme os tamanhos arredondados de \codigo{ls -lh}. O campo \codigo{vermagic} apresentou \codigo{6.8.0-51-generic} com os indicadores \codigo{SMP preempt mod\_unload modversions}, compatível com o núcleo utilizado. A compilação apresentou três avisos que não impediram a geração dos arquivos:
 
 \begin{itemize}
-\item \codigo{Clock skew detected}: os arquivos extraídos possuíam horários de modificação aproximadamente 4.666 segundos à frente do relógio da VM. A diferença pode interferir na determinação de dependências pelo Make. Em uma repetição, é possível normalizar os horários dos arquivos-fonte e do Makefile com \codigo{touch} antes de \codigo{make clean} e \codigo{make}. Essa medida não foi executada no ensaio registrado.
+\item \codigo{Clock skew detected}: os arquivos extraídos possuíam horários de modificação aproximadamente 4.666 segundos à frente do relógio da VM. A diferença pode interferir na determinação de dependências pelo Make. Em 2 de dezembro, os horários foram normalizados com \codigo{touch app.c semaforo.c semaforo.h Makefile} antes de \codigo{make clean} e \codigo{make}; o aviso não reapareceu.
 \item \codigo{compiler differs}: o núcleo foi compilado com GCC 13.3.0, revisão Ubuntu 24.04, enquanto a VM utilizava GCC 13.3.0, revisão Ubuntu 24.04.1 e identificação distinta do executável. A divergência foi registrada; a compilação e o carregamento foram concluídos.
 \item \codigo{Skipping BTF generation}: o arquivo \codigo{vmlinux} necessário para gerar informações no formato BPF Type Format (BTF) não estava disponível. A geração do módulo foi concluída mesmo sem essas informações opcionais.
 \end{itemize}
@@ -172,13 +170,13 @@ lsmod | grep '^semaforo '
 ls -l /dev/semaforo_virtual /proc/semaforo_virtual
 sudo dmesg | tail -n 5
 \end{lstlisting}
-A listagem confirmou o módulo \codigo{semaforo} (12.288 bytes em \codigo{lsmod}), o dispositivo de caracteres com números principal 241 e secundário 0, permissão 0600, e a entrada em /proc com permissão 0644. Os números do dispositivo são atribuídos dinamicamente. O registro do núcleo indicou que o dispositivo estava pronto. A Figura~\ref{fig:3} mostra o carregamento e as interfaces.
-\printslot{3}{Carregamento do módulo e registro das interfaces}{\texttt{insmod}, \texttt{lsmod}, \texttt{ls -l} e mensagem do núcleo.}
+A listagem confirmou o módulo \codigo{semaforo} (12.288 bytes em \codigo{lsmod}), o dispositivo de caracteres (principal 241, secundário 0, permissão 0600) e a entrada em /proc (0644). O número principal é reservado dinamicamente; o secundário inicial é zero. O núcleo registrou que o dispositivo estava pronto. A Figura~\ref{fig:3} mostra o carregamento e as interfaces.
+\printslot{3}{Carregamento do módulo e registro das interfaces}
 O núcleo registrou avisos de módulo externo (\codigo{loading out-of-tree module taints kernel}) e de assinatura (\codigo{module verification failed: signature and/or} \codigo{required key missing}). O segundo indica ausência de assinatura ou chave reconhecida. A política de segurança vigente permitiu a carga, marcando o núcleo como alterado (\textit{tainted}). Não foi necessário desabilitar mecanismos de segurança nem alterar o código. A carga pode ser recusada em sistemas que exigem assinatura.
 
 \subsection{Aplicação cliente e configuração}
 As consultas iniciais com \codigo{cat /proc/semaforo\_virtual}, \codigo{sudo ./app ler}, \codigo{sudo ./app estado} e \codigo{sudo ./app mudancas} indicaram vermelho, ciclo ativo e zero transições. Na aplicação interativa, a opção 1 foi selecionada três vezes no mesmo descritor, retornando amarelo (duas transições), amarelo (duas) e vermelho (três), respectivamente. A terceira consulta confirmou a atualização do estado; a sessão foi interrompida com Ctrl+C, e uma segunda sessão encerrou normalmente pela opção 0. A Figura~\ref{fig:5} mostra duas consultas consecutivas da repetição, com incremento do contador.
-\printslot{5}{Aplicação em C e consultas consecutivas}{Menu e pelo menos duas respostas da opção 1.}
+\printslot{5}{Aplicação em C e consultas consecutivas}
 A configuração foi realizada pelas duas interfaces, como demonstram os comandos:
 \begin{lstlisting}
 printf '1200 500 1500\n' | sudo tee /proc/semaforo_virtual
@@ -197,7 +195,7 @@ Após entradas inválidas & 2000 & 1500 & 3000 \\
 Após concorrência & 400 & 300 & 500 \\
 \bottomrule\end{tabularx}\fonteensaio
 \end{table}
-\printslot{7}{Configuração das durações por ioctl}{\texttt{sudo ./app tempos 2000 1500 3000} e consulta em /proc.}
+\printslot{7}{Configuração das durações por ioctl}
 
 \subsection{Ciclo automático e comandos de controle}
 O ciclo foi reiniciado e consultado 16 vezes, com espera de 0,5 s entre chamadas:
@@ -219,7 +217,7 @@ Horário na VM & Cor & Tempo relativo (s) & Mudanças \\ \midrule
 10:34:33.555 & Vermelho & 6,912 & 3 \\
 \bottomrule\end{tabular}\fonteensaio
 \end{table}
-\printslot{8}{Transições automáticas do semáforo}{Consultas com horário e contador, mostrando vermelho, verde, amarelo e vermelho.}
+\printslot{8}{Transições automáticas do semáforo}
 A pausa foi testada com \codigo{sudo ./app pausar}, seguida de consultas por \codigo{ler} e \codigo{mudancas}, espera de 4 s e novas consultas. O estado amarelo e o contador 5 permaneceram inalterados. Após \codigo{sudo ./app iniciar} e espera de 4 s, o estado passou ao vermelho com contador 6. O comando \codigo{sudo ./app reiniciar} retornou ao vermelho ativo e ao contador 0. O resultado confirma os controles via \codigo{ioctl} nas condições testadas.
 
 Pela operação de escrita, executou-se \codigo{sudo ./app escrever} com os argumentos PAUSAR, INICIAR e REINICIAR, cada um seguido de \codigo{sudo ./app ler}. As respostas foram, respectivamente, verde pausado com uma transição, verde ativo com uma transição e vermelho ativo com zero transições. A operação \codigo{write} apresentou o comportamento previsto e contabilizou três escritas válidas.
@@ -262,7 +260,7 @@ wait "$p1"; echo "Resultado cliente 1: $?"
 wait "$p2"; echo "Resultado cliente 2: $?"'
 \end{lstlisting}
 Os dois grupos retornaram 0. Foram realizadas 20 configurações e 20 leituras. As respostas mostraram as três cores, ciclo ativo e contadores de 12 a 18 durante o trecho concorrente. A pausa posterior (\codigo{sudo ./app pausar}, seguida de consulta em /proc) apresentou 25 transições desde o último reinício, incluindo o tempo decorrido entre o último reinício e o início do teste concorrente, e entre o fim do teste e a pausa. A configuração final (400, 300, 500 ms) correspondeu integralmente a um dos conjuntos enviados. Não foi observada inconsistência nas respostas ou nos parâmetros finais. A Figura~\ref{fig:13} mostra a repetição, com uma função Bash equivalente e saída limitada por \codigo{tail -n 8}: seis leituras finais, dois retornos e as estatísticas após a pausa.
-\printslot{13}{Teste concorrente com temporizador ativo}{Respostas dos clientes, retornos 0 e consulta de estatísticas.}
+\printslot{13}{Teste concorrente com temporizador ativo}
 A Tabela~\ref{tab:stats} relaciona os contadores antes da preparação do teste, após os dois grupos e a pausa, e antes da remoção. O aumento de 43 aberturas e fechamentos corresponde a dois comandos de preparação, quarenta operações concorrentes e um comando de pausa. As 23 tentativas adicionais de \codigo{ioctl} correspondem a duas chamadas de preparação, vinte configurações e uma pausa. A tentativa posterior de remoção com descritor aberto acrescentou uma abertura e um fechamento.
 \begin{table}[H]\centering\caption{Contadores acumulados em /dev}\label{tab:stats}
 \begin{tabularx}{\linewidth}{@{}Xrrr@{}}\toprule
@@ -274,7 +272,7 @@ Escritas aceitas & 3 & 3 & 3 \\
 Tentativas de ioctl & 12 & 35 & 35 \\
 \bottomrule\end{tabularx}\fonteensaio
 \end{table}
-Antes da remoção definitiva, o estado era verde, pausado, com 25 mudanças e 88 s desde a carga. As 87 aberturas e os 87 fechamentos são consistentes com o encerramento das sessões no ensaio. Os contadores não constituem medição de desempenho nem prova geral de ausência de condições de corrida; sustentam a validação funcional no cenário executado, em conjunto com a análise da exclusão mútua no código.
+Antes da remoção definitiva, o estado era verde, pausado, com 25 mudanças e 88 s desde a carga. As 87 aberturas e os 87 fechamentos são consistentes com o encerramento das sessões no ensaio. Os incrementos correspondem às operações executadas e, em conjunto com a exclusão mútua implementada, evidenciam a consistência dos dados no cenário concorrente observado.
 
 \subsection{Proteção contra remoção e encerramento}
 A proteção do módulo durante a utilização foi verificada com um descritor mantido aberto:
@@ -301,11 +299,11 @@ make clean
 A variável \codigo{INICIO}, definida antes da carga, delimita a consulta ao registro do núcleo. As quatro verificações indicaram sucesso. O registro indicou carga às 10:33:51 e remoção às 10:35:23 (horário da VM). Além dos avisos de assinatura e módulo externo, não foram registradas falhas do driver. A limpeza eliminou os arquivos compilados.
 
 A Figura~\ref{fig:16} mostra a remoção das interfaces. Na repetição de 2 de dezembro, o registro também apresentou um aviso de \codigo{clocksource}, relativo ao intervalo de leitura do relógio do núcleo, sem impedir a remoção.
-\printslot{16}{Remoção do módulo e das interfaces}{Mensagens de remoção e registro do núcleo.}
-A remoção foi testada com o ciclo pausado; a rotina de sincronização do temporizador foi analisada no código, mas não foi realizado um ensaio específico de remoção com ciclo ativo. Também não foram induzidas falhas de alocação durante a inicialização. A validação não permite afirmar ausência universal de vazamentos de recursos.
+\printslot{16}{Remoção do módulo e das interfaces}
+Em outra execução de 2 de dezembro, com o módulo recompilado e carregado por \codigo{insmod}, foram restauradas as durações iniciais (5.000, 2.000 e 5.000 ms, na ordem verde, amarelo e vermelho). Com \codigo{./app tempos 200 200 200} e \codigo{./app reiniciar}, observou-se o avanço do contador de zero para um. A remoção por \codigo{rmmod semaforo} com o ciclo ativo retornou 0; o módulo e as interfaces permaneceram ausentes. O cliente retornou 1 ao tentar acessar o dispositivo removido.
 
 \subsection{Síntese do atendimento aos requisitos}
-A Tabela~\ref{tab:req} consolida os dez requisitos técnicos do enunciado e suas evidências. O repositório GitHub e as contribuições individuais no código são exigências adicionais. \ifx\repositorio\empty O endereço do repositório e o histórico de contribuições ainda não foram informados.\else Repositório: \expandafter\url\expandafter{\repositorio}. O histórico de commits permite examinar as contribuições individuais ao código.\fi
+A Tabela~\ref{tab:req} consolida os dez requisitos técnicos do enunciado e suas evidências. O código e o relatório estão disponíveis no repositório GitHub: \expandafter\url\expandafter{\repositorio}.
 \begin{table}[H]\centering\caption{Rastreabilidade dos requisitos técnicos}\label{tab:req}
 \begin{tabularx}{\linewidth}{@{}c>{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X@{}}\toprule
 Nº & Requisito & Evidência observada \\ \midrule
@@ -318,15 +316,15 @@ Nº & Requisito & Evidência observada \\ \midrule
 7 & Consistência concorrente & 40 operações; dois retornos 0. \\
 8 & Validação e erros & Cinco rejeições; parâmetros preservados. \\
 9 & Estatísticas de utilização & Contadores da Tabela~\ref{tab:stats}. \\
-10 & Liberação de recursos & Remoção das interfaces e classe. \\
-\bottomrule\end{tabularx}\fonteensaio
+10 & Liberação de recursos & Remoção com ciclo pausado e ativo. \\
+\bottomrule\end{tabularx}\par\smallskip{\small Fonte: dados das execuções da equipe (1 e 2 dez. 2026).}\par
 \end{table}
 
 \Needspace{14\baselineskip}
 \section{Conclusão}
 O módulo em C e sua aplicação cliente foram validados no Linux Mint 22.1, com núcleo 6.8.0-51-generic. Os ensaios demonstraram as transições automáticas, a configuração das durações, os controles do ciclo, a rejeição de entradas inválidas, a consistência observada sob acessos concorrentes e a remoção das interfaces.
 
-Os dez requisitos técnicos foram contemplados pela implementação e verificados nos cenários executados. Os avisos de compilação e carregamento foram registrados e não impediram o funcionamento no ambiente utilizado. A análise dos resultados está limitada ao ensaio descrito: não foram provocadas falhas de alocação nem testada especificamente a remoção com o ciclo ativo. A execução registrada fundamenta as conclusões técnicas. As contribuições individuais devem ser demonstradas no repositório GitHub.
+Os dez requisitos técnicos foram contemplados pela implementação e verificados nos procedimentos descritos. As estatísticas corresponderam às operações realizadas, a remoção foi concluída com o ciclo pausado e ativo, e a recarga restaurou as durações iniciais. Os avisos de compilação e carregamento não impediram o funcionamento no ambiente utilizado. Os resultados obtidos demonstram que o objetivo da atividade foi alcançado nas condições de execução apresentadas.
 
 \section*{Referências}
 \begingroup\setlength{\parindent}{0pt}\setlength{\parskip}{0.20cm}\raggedright
