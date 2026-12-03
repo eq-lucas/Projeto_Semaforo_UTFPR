@@ -59,9 +59,12 @@ static struct proc_dir_entry *proc_entry;
 static const char *nome_estado(enum estado_semaforo cor)
 {
 	switch (cor) {
-	case SINAL_VERDE: return "VERDE";
-	case SINAL_AMARELO: return "AMARELO";
-	default: return "VERMELHO";
+	case SINAL_VERDE: 
+		return "VERDE";
+	case SINAL_AMARELO: 
+		return "AMARELO";
+	default: 
+		return "VERMELHO";
 	}
 }
 
@@ -74,10 +77,17 @@ static void agendar_cor(struct hardware_semaforo *dev)
 	unsigned int ms;
 
 	switch (dev->dados.cor) {
-	case SINAL_VERDE: ms = t->verde_ms; break;
-	case SINAL_AMARELO: ms = t->amarelo_ms; break;
-	default: ms = t->vermelho_ms; break;
+	case SINAL_VERDE: 
+		ms = t->verde_ms; 
+		break;
+	case SINAL_AMARELO: 
+		ms = t->amarelo_ms; 
+		break;
+	default: 
+		ms = t->vermelho_ms; 
+		break;
 	}
+
 	/* Converte milissegundos em ticks e arma o timer para o prazo calculado. */
 	dev->prazo = jiffies + msecs_to_jiffies(ms);
 	mod_timer(&dev->timer, dev->prazo);
@@ -90,12 +100,19 @@ static void semaforo_timer_callback(struct timer_list *timer)
 	unsigned long flags;
 
 	spin_lock_irqsave(&dev->lock, flags);
+
 	/* Verifica o prazo vigente para impedir que uma expiração antiga antecipe a transição. */
 	if (dev->dados.ativo && time_after_eq(jiffies, dev->prazo)) {
 		switch (dev->dados.cor) {
-		case SINAL_VERMELHO: dev->dados.cor = SINAL_VERDE; break;
-		case SINAL_VERDE: dev->dados.cor = SINAL_AMARELO; break;
-		case SINAL_AMARELO: dev->dados.cor = SINAL_VERMELHO; break;
+		case SINAL_VERMELHO: 
+			dev->dados.cor = SINAL_VERDE; 
+			break;
+		case SINAL_VERDE: 
+			dev->dados.cor = SINAL_AMARELO; 
+			break;
+		case SINAL_AMARELO: 
+			dev->dados.cor = SINAL_VERMELHO; 
+			break;
 		}
 		dev->dados.mudancas++;
 		agendar_cor(dev);
@@ -107,10 +124,12 @@ static void semaforo_timer_callback(struct timer_list *timer)
 static void aplicar_controle_locked(enum cmd_ciclo cmd)
 {
 	switch (cmd) {
+
 	/* A pausa preserva a cor e o contador; o callback não avança se inativo. */
 	case CICLO_PAUSAR:
 		hw.dados.ativo = false;
 		break;
+
 	/* Retoma a cor atual com um novo período completo, apenas se pausado. */
 	case CICLO_INICIAR:
 		if (!hw.dados.ativo) {
@@ -118,6 +137,7 @@ static void aplicar_controle_locked(enum cmd_ciclo cmd)
 			agendar_cor(&hw);
 		}
 		break;
+
 	/* Reinicia no vermelho e zera o contador de transições. */
 	case CICLO_REINICIAR:
 		hw.dados.cor = SINAL_VERMELHO;
@@ -218,12 +238,18 @@ static ssize_t dev_read(struct file *file, char __user *buf, size_t len, loff_t 
  */
 static int copiar_texto(char *dest, size_t capacidade, const char __user *src, size_t n)
 {
-	if (!n || n >= capacidade)
+	if (!n || n >= capacidade) {
 		return -EINVAL;
-	if (copy_from_user(dest, src, n))
+	}
+
+	if (copy_from_user(dest, src, n)) {
 		return -EFAULT;
-	if (memchr(dest, '\0', n))
+	}
+
+	if (memchr(dest, '\0', n)) {
 		return -EINVAL;
+	}
+
 	dest[n] = '\0';
 	return 0;
 }
@@ -236,18 +262,24 @@ static ssize_t dev_write(struct file *file, const char __user *buf, size_t len, 
 	unsigned long flags;
 	int ret = copiar_texto(texto, sizeof(texto), buf, len);
 
-	if (ret)
+	if (ret) {
 		return ret;
+	}
+
 	/* Remove espaços das extremidades e aceita comandos sem distinguir maiúsculas. */
 	cmd = strim(texto);
-	if (!strcasecmp(cmd, "INICIAR"))
+	if (!strcasecmp(cmd, "INICIAR")) {
 		controle = CICLO_INICIAR;
-	else if (!strcasecmp(cmd, "PAUSAR"))
+	}
+	else if (!strcasecmp(cmd, "PAUSAR")) {
 		controle = CICLO_PAUSAR;
-	else if (!strcasecmp(cmd, "REINICIAR"))
+	}
+	else if (!strcasecmp(cmd, "REINICIAR")) {
 		controle = CICLO_REINICIAR;
-	else
+	}
+	else {
 		return -EINVAL;
+	}
 
 	spin_lock_irqsave(&hw.lock, flags);
 	aplicar_controle_locked(controle);
@@ -273,30 +305,42 @@ static long dev_ioctl(struct file *file, unsigned int cmd, unsigned long arg)
 	switch (cmd) {
 	/* Alterações exigem descritor com permissão de escrita. */
 	case IOCTL_SET_TEMPOS:
-		if (!(file->f_mode & FMODE_WRITE))
+		if (!(file->f_mode & FMODE_WRITE)) {
 			return -EBADF;
-		if (copy_from_user(&tempos, p, sizeof(tempos)))
+		}
+
+		if (copy_from_user(&tempos, p, sizeof(tempos))) {
 			return -EFAULT;
+		}
+
 		return configurar_tempos(&tempos);
+
 	/* Recebe e valida o identificador da operação antes de controlar o ciclo. */
 	case IOCTL_CTRL_CICLO:
-		if (!(file->f_mode & FMODE_WRITE))
+		if (!(file->f_mode & FMODE_WRITE)) {
 			return -EBADF;
-		if (get_user(valor, (s32 __user *)p))
+		}
+		if (get_user(valor, (s32 __user *)p)) {
 			return -EFAULT;
-		if (valor < CICLO_PAUSAR || valor > CICLO_REINICIAR)
+		}
+		if (valor < CICLO_PAUSAR || valor > CICLO_REINICIAR) {
 			return -EINVAL;
+		}
+
 		spin_lock_irqsave(&hw.lock, flags);
 		aplicar_controle_locked(valor);
 		spin_unlock_irqrestore(&hw.lock, flags);
 		return 0;
+
 	/* Consultas copiam os dados para o usuário fora da região crítica. */
 	case IOCTL_GET_ESTADO:
 		valor = copiar_estado().cor;
 		return put_user(valor, (s32 __user *)p);
+
 	case IOCTL_GET_MUDANCAS:
 		mudancas = copiar_estado().mudancas;
 		return copy_to_user(p, &mudancas, sizeof(mudancas)) ? -EFAULT : 0;
+
 	default:
 		return -ENOTTY;
 	}
@@ -313,6 +357,7 @@ static const struct file_operations fops = {
 	/* Permite voltar ao início do arquivo para consultar novamente o estado. */
 	.llseek = seq_lseek,
 	.unlocked_ioctl = dev_ioctl,
+
 #ifdef CONFIG_COMPAT
 	/* Adapta os ponteiros ioctl de aplicações compatíveis de 32 bits. */
 	.compat_ioctl = compat_ptr_ioctl,
@@ -355,25 +400,37 @@ static ssize_t proc_write(struct file *file, const char __user *buf, size_t len,
 	struct semaforo_tempos tempos;
 	int ret = copiar_texto(texto, sizeof(texto), buf, len);
 
-	if (ret)
+	if (ret) {
 		return ret;
+	}
+
 	/* Separa os valores por espaços e rejeita tokens extras ou inválidos. */
 	while ((palavra = strsep(&resto, " \t\n\r\v\f")) != NULL) {
-		if (!*palavra)
+		if (!*palavra) {
 			continue;
+		}
+
 		if (i == ARRAY_SIZE(valores) || !isdigit(*palavra) ||
-		    kstrtou32(palavra, 10, &valores[i]))
+		    kstrtou32(palavra, 10, &valores[i])) {
 			return -EINVAL;
+			}
+
 		i++;
 	}
-	if (i != ARRAY_SIZE(valores))
+
+	if (i != ARRAY_SIZE(valores)) {
 		return -EINVAL;
+	}
+
 	tempos.verde_ms = valores[0];
 	tempos.amarelo_ms = valores[1];
 	tempos.vermelho_ms = valores[2];
 	ret = configurar_tempos(&tempos);
-	if (ret)
+
+	if (ret) {
 		return ret;
+	}
+
 	return len;
 }
 
@@ -411,10 +468,12 @@ static int __init semaforo_init(void)
 
 	/* Reserva dinamicamente um número de dispositivo de caracteres. */
 	ret = alloc_chrdev_region(&dev_num, 0, 1, DEVICE_NAME);
-	if (ret)
+	if (ret) {
 		return ret;
+	}
+
 /* A assinatura de class_create depende da versão do kernel. */
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 4, 0)
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 4, 0) 
 	semaforo_class = class_create(CLASS_NAME);
 #else
 	semaforo_class = class_create(THIS_MODULE, CLASS_NAME);
@@ -439,17 +498,23 @@ static int __init semaforo_init(void)
 		ret = -ENOMEM;
 		goto parar_timer;
 	}
+
 	/* Registra as operações antes de publicar o arquivo em /dev. */
 	cdev_init(&semaforo_cdev, &fops);
 	semaforo_cdev.owner = THIS_MODULE;
 	ret = cdev_add(&semaforo_cdev, dev_num, 1);
-	if (ret)
+
+	if (ret) {
 		goto remover_proc;
+	}
+
 	dispositivo = device_create(semaforo_class, NULL, dev_num, NULL, DEVICE_NAME);
+
 	if (IS_ERR(dispositivo)) {
 		ret = PTR_ERR(dispositivo);
 		goto remover_cdev;
 	}
+	
 	pr_info("semaforo: dispositivo pronto em /dev/%s\n", DEVICE_NAME);
 	return 0;
 
