@@ -1,0 +1,5 @@
+Repositório do projeto:
+https://github.com/eq-lucas/Projeto_Semaforo_UTFPR
+
+Histórico de commits:
+https://github.com/eq-lucas/Projeto_Semaforo_UTFPR/commits/main/
